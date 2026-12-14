@@ -15,6 +15,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Analysis/DemandedBits.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
@@ -42,6 +43,9 @@ STATISTIC(NumTLIFuncDeclAdded,
 
 STATISTIC(NumFuncUsedAdded,
           "Number of functions added to `llvm.compiler.used`");
+
+STATISTIC(NumCallsSplit, "Number of wide vector intrinsic calls split into "
+                         "narrower vector library calls.");
 
 /// Returns a vector Function that it adds to the Module \p M. When an \p
 /// ScalarFunc is not null, it copies its attributes to the newly created
@@ -296,6 +300,78 @@ static bool trySplitVectorSinCos(const TargetLibraryInfo &TLI,
   return true;
 }
 
+/// If \p II is a fixed-width vector call to an FP intrinsic that has no vector
+/// library mapping at its own width, but has one at a narrower width VF that
+/// evenly divides it, split the call into EC/VF calls of width VF, map each of
+/// them to the vector library and concatenate the results.
+///
+/// This happens e.g. with `#pragma omp simd simdlen(64)` on doubles: the loop
+/// vectorizer emits llvm.exp.v64f64, but SVML only provides 2, 4 and 8 lane
+/// variants of exp. Without splitting, SelectionDAG scalarizes the call into
+/// 64 scalar libm calls.
+///
+/// Only intrinsics whose operands all have the result type (exp, log, sin,
+/// pow, ...) are handled. Narrow calls that were mapped to the vector library
+/// are appended to \p Replaced so the caller erases them.
+static bool trySplitWideVectorCall(const TargetLibraryInfo &TLI,
+                                   IntrinsicInst *II,
+                                   SmallVectorImpl<Instruction *> &Replaced) {
+  auto *VTy = dyn_cast<FixedVectorType>(II->getType());
+  if (!VTy || !VTy->getElementType()->isFloatingPointTy() ||
+      II->hasOperandBundles() || !Intrinsic::isOverloaded(II->getIntrinsicID()))
+    return false;
+  if (!all_of(II->args(), [&](Value *Arg) { return Arg->getType() == VTy; }))
+    return false;
+
+  Intrinsic::ID IID = II->getIntrinsicID();
+  Module *M = II->getModule();
+  Type *ScalarTy = VTy->getElementType();
+  unsigned EC = VTy->getNumElements();
+
+  // Pick the widest power-of-two width below EC that divides EC and has a
+  // vector library mapping.
+  unsigned VF = 0;
+  for (unsigned W = llvm::bit_floor(EC - 1); W >= 2; W /= 2) {
+    if (EC % W == 0 && hasIntrinsicVectorMapping(TLI, IID, ScalarTy,
+                                                 ElementCount::getFixed(W), M)) {
+      VF = W;
+      break;
+    }
+  }
+  if (!VF)
+    return false;
+
+  LLVM_DEBUG(dbgs() << DEBUG_TYPE << ": Splitting " << *II << " into "
+                    << EC / VF << " calls of width " << VF << ".\n");
+
+  // Build the narrow calls on lanes [Part*VF, (Part+1)*VF) of every operand.
+  IRBuilder<> B(II);
+  Function *NarrowFn = Intrinsic::getOrInsertDeclaration(
+      M, IID, FixedVectorType::get(ScalarTy, VF));
+  SmallVector<CallInst *, 8> NarrowCalls;
+  for (unsigned Part = 0, E = EC / VF; Part != E; ++Part) {
+    SmallVector<int, 16> Mask = createSequentialMask(Part * VF, VF, 0);
+    SmallVector<Value *, 2> Args;
+    for (Value *Arg : II->args())
+      Args.push_back(B.CreateShuffleVector(Arg, Mask));
+    CallInst *Call = B.CreateCall(NarrowFn, Args, /*FMFSource=*/II);
+    Call->copyMetadata(*II, {LLVMContext::MD_fpmath});
+    NarrowCalls.push_back(Call);
+  }
+
+  // Concatenate first, then map: replaceWithCallToVeclib RAUWs each narrow
+  // call, which updates the concatenation's operands.
+  SmallVector<Value *, 8> Parts(NarrowCalls.begin(), NarrowCalls.end());
+  II->replaceAllUsesWith(concatenateVectors(B, Parts));
+  ++NumCallsSplit;
+
+  // A narrow call that cannot be mapped stays as a (correct) intrinsic call.
+  for (CallInst *Call : NarrowCalls)
+    if (replaceWithCallToVeclib(TLI, cast<IntrinsicInst>(Call)))
+      Replaced.push_back(Call);
+  return true;
+}
+
 static bool runImpl(const TargetLibraryInfo &TLI, Function &F) {
   SmallVector<Instruction *> ReplacedCalls;
   for (auto &I : instructions(F)) {
@@ -315,7 +391,8 @@ static bool runImpl(const TargetLibraryInfo &TLI, Function &F) {
     if (!II->getType()->isVectorTy() && !II->getType()->isVoidTy())
       continue;
 
-    if (replaceWithCallToVeclib(TLI, II))
+    if (replaceWithCallToVeclib(TLI, II) ||
+        trySplitWideVectorCall(TLI, II, ReplacedCalls))
       ReplacedCalls.push_back(&I);
   }
   // Erase any intrinsic calls that were replaced with vector library calls.
