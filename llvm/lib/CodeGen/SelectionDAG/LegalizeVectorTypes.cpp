@@ -5448,8 +5448,9 @@ void DAGTypeLegalizer::WidenVectorResult(SDNode *N, unsigned ResNo) {
     EVT VT0 = N->getValueType(0);
     if (!TLI.isOperationLegalOrCustomOrPromote(N->getOpcode(), WideVecVT) &&
         TLI.isOperationExpandOrLibCall(N->getOpcode(), VT0.getScalarType())) {
-      SDValue Unrolled =
-          DAG.UnrollVectorOp(N, WideVecVT.getVectorNumElements());
+      SDValue Unrolled = WidenVecRes_VecMathCall(N, WideVecVT);
+      if (!Unrolled)
+        Unrolled = DAG.UnrollVectorOp(N, WideVecVT.getVectorNumElements());
       Res = Unrolled.getValue(ResNo);
       if (N->getNumValues() > 1)
         ReplaceOtherWidenResults(N, Unrolled.getNode(), ResNo);
@@ -6512,6 +6513,34 @@ SDValue DAGTypeLegalizer::WidenVecRes_Unary(SDNode *N) {
   assert(N->getOpcode() == ISD::AssertNoFPClass && "unexpected opcode");
   return DAG.getNode(N->getOpcode(), SDLoc(N), WidenVT, InOp, N->getOperand(1),
                      N->getFlags());
+}
+
+/// Unroll a libm node whose width is not a power of two into nodes that are,
+/// e.g. v12f64 into v8f64 and v4f64, so that it can use vector math routines.
+/// Returns an empty SDValue if there is no routine to use.
+SDValue DAGTypeLegalizer::WidenVecRes_VecMathCall(SDNode *N, EVT WidenVT) {
+  unsigned Opc = N->getOpcode();
+  EVT VT = N->getValueType(0);
+  if (VT.isPow2VectorType() || !hasNarrowerVecMathRoutine(DAG, Opc, VT))
+    return SDValue();
+
+  SDLoc DL(N);
+  unsigned NumElts = VT.getVectorNumElements();
+  SmallVector<SDValue, 2> Results(N->getNumValues(), DAG.getPOISON(WidenVT));
+  for (unsigned Offset = 0, Width; Offset != NumElts; Offset += Width) {
+    Width = llvm::bit_floor(NumElts - Offset);
+    EVT PartVT = EVT::getVectorVT(*DAG.getContext(), VT.getScalarType(), Width);
+    SmallVector<SDValue, 2> Ops;
+    for (const SDValue &Op : N->op_values())
+      Ops.push_back(
+          DAG.getExtractSubvector(DL, PartVT, GetWidenedVector(Op), Offset));
+    SDVTList PartVTs =
+        DAG.getVTList(SmallVector<EVT, 2>(Results.size(), PartVT));
+    SDValue Part = DAG.getNode(Opc, DL, PartVTs, Ops, N->getFlags());
+    for (auto [ResNo, Res] : enumerate(Results))
+      Res = DAG.getInsertSubvector(DL, Res, Part.getValue(ResNo), Offset);
+  }
+  return DAG.getMergeValues(Results, DL);
 }
 
 SDValue DAGTypeLegalizer::WidenVecRes_InregOp(SDNode *N) {

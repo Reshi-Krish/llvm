@@ -1107,6 +1107,7 @@ private:
   SDValue WidenVecRes_UnarySameEltsWithScalarArg(SDNode *N);
   SDValue WidenVecRes_ExpOp(SDNode *N);
   SDValue WidenVecRes_Unary(SDNode *N);
+  SDValue WidenVecRes_VecMathCall(SDNode *N, EVT WidenVT);
   SDValue WidenVecRes_InregOp(SDNode *N);
   SDValue WidenVecRes_UnaryOpWithTwoResults(SDNode *N, unsigned ResNo);
   SDValue WidenVecRes_PARTIAL_REDUCE_MLA(SDNode *N);
@@ -1288,6 +1289,10 @@ private:
   SDValue ExpandOp_SCALAR_TO_VECTOR (SDNode *N);
   SDValue ExpandOp_NormalStore      (SDNode *N, unsigned OpNo);
 };
+
+/// Return true if there is a vector math routine for the opcode \p Opc at a
+/// legal power-of-two width that is narrower than \p VT.
+bool hasNarrowerVecMathRoutine(const SelectionDAG &DAG, unsigned Opc, EVT VT);
 
 } // end namespace llvm.
 
