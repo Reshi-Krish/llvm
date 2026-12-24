@@ -59,3 +59,43 @@ define void @test_sincos_nxv2f64(<vscale x 2 x double> %x, ptr noalias %out_sin,
   store <vscale x 2 x double> %result.1, ptr %out_cos, align 8
   ret void
 }
+
+; 4 + 4 + 4.
+define void @test_sincos_v12f32(<12 x float> %x, ptr noalias %out_sin, ptr noalias %out_cos) {
+; SLEEF-LABEL: test_sincos_v12f32:
+; SLEEF:    bl _ZGVnN4vl4l4_sincosf
+; SLEEF:    bl _ZGVnN4vl4l4_sincosf
+; SLEEF:    bl _ZGVnN4vl4l4_sincosf
+;
+; ARMPL-LABEL: test_sincos_v12f32:
+; ARMPL:    bl armpl_vsincosq_f32
+; ARMPL:    bl armpl_vsincosq_f32
+; ARMPL:    bl armpl_vsincosq_f32
+  %result = call { <12 x float>, <12 x float> } @llvm.sincos.v12f32(<12 x float> %x)
+  %result.0 = extractvalue { <12 x float>, <12 x float> } %result, 0
+  %result.1 = extractvalue { <12 x float>, <12 x float> } %result, 1
+  store <12 x float> %result.0, ptr %out_sin, align 4
+  store <12 x float> %result.1, ptr %out_cos, align 4
+  ret void
+}
+
+; 4 + 1 + 1 + 1, there is no routine for 2 x float.
+define void @test_sincos_v7f32(<7 x float> %x, ptr noalias %out_sin, ptr noalias %out_cos) {
+; SLEEF-LABEL: test_sincos_v7f32:
+; SLEEF:    bl sincosf
+; SLEEF:    bl sincosf
+; SLEEF:    bl sincosf
+; SLEEF:    bl _ZGVnN4vl4l4_sincosf
+;
+; ARMPL-LABEL: test_sincos_v7f32:
+; ARMPL:    bl sincosf
+; ARMPL:    bl sincosf
+; ARMPL:    bl sincosf
+; ARMPL:    bl armpl_vsincosq_f32
+  %result = call { <7 x float>, <7 x float> } @llvm.sincos.v7f32(<7 x float> %x)
+  %result.0 = extractvalue { <7 x float>, <7 x float> } %result, 0
+  %result.1 = extractvalue { <7 x float>, <7 x float> } %result, 1
+  store <7 x float> %result.0, ptr %out_sin, align 4
+  store <7 x float> %result.1, ptr %out_cos, align 4
+  ret void
+}

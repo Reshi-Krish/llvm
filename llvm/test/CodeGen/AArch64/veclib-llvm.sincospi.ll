@@ -107,3 +107,192 @@ define void @test_sincospi_nxv2f64(<vscale x 2 x double> %x, ptr noalias %out_si
   store <vscale x 2 x double> %result.1, ptr %out_cos, align 8
   ret void
 }
+
+; 4 + 4 + 4.
+define void @test_sincospi_v12f32(<12 x float> %x, ptr noalias %out_sin, ptr noalias %out_cos) {
+; SLEEF-LABEL: test_sincospi_v12f32:
+; SLEEF:       // %bb.0:
+; SLEEF-NEXT:    sub sp, sp, #64
+; SLEEF-NEXT:    str x30, [sp, #32] // 8-byte Spill
+; SLEEF-NEXT:    stp x20, x19, [sp, #48] // 16-byte Folded Spill
+; SLEEF-NEXT:    .cfi_def_cfa_offset 64
+; SLEEF-NEXT:    .cfi_offset w19, -8
+; SLEEF-NEXT:    .cfi_offset w20, -16
+; SLEEF-NEXT:    .cfi_offset w30, -32
+; SLEEF-NEXT:    // kill: def $s0 killed $s0 def $q0
+; SLEEF-NEXT:    // kill: def $s1 killed $s1 def $q1
+; SLEEF-NEXT:    // kill: def $s4 killed $s4 def $q4
+; SLEEF-NEXT:    // kill: def $s5 killed $s5 def $q5
+; SLEEF-NEXT:    add x8, sp, #80
+; SLEEF-NEXT:    // kill: def $s6 killed $s6 def $q6
+; SLEEF-NEXT:    // kill: def $s2 killed $s2 def $q2
+; SLEEF-NEXT:    add x9, sp, #88
+; SLEEF-NEXT:    // kill: def $s7 killed $s7 def $q7
+; SLEEF-NEXT:    // kill: def $s3 killed $s3 def $q3
+; SLEEF-NEXT:    mov x19, x1
+; SLEEF-NEXT:    mov v0.s[1], v1.s[0]
+; SLEEF-NEXT:    mov v4.s[1], v5.s[0]
+; SLEEF-NEXT:    ldr s1, [x8]
+; SLEEF-NEXT:    add x8, sp, #72
+; SLEEF-NEXT:    mov x20, x0
+; SLEEF-NEXT:    add x0, x0, #32
+; SLEEF-NEXT:    ld1 { v1.s }[1], [x9]
+; SLEEF-NEXT:    add x1, x1, #32
+; SLEEF-NEXT:    mov v16.16b, v0.16b
+; SLEEF-NEXT:    ldr s0, [sp, #64]
+; SLEEF-NEXT:    mov v4.s[2], v6.s[0]
+; SLEEF-NEXT:    ld1 { v0.s }[1], [x8]
+; SLEEF-NEXT:    mov v16.s[2], v2.s[0]
+; SLEEF-NEXT:    mov v4.s[3], v7.s[0]
+; SLEEF-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; SLEEF-NEXT:    mov v16.s[3], v3.s[0]
+; SLEEF-NEXT:    stp q4, q16, [sp] // 32-byte Folded Spill
+; SLEEF-NEXT:    bl _ZGVnN4vl4l4_sincospif
+; SLEEF-NEXT:    ldr q0, [sp] // 16-byte Reload
+; SLEEF-NEXT:    add x0, x20, #16
+; SLEEF-NEXT:    add x1, x19, #16
+; SLEEF-NEXT:    bl _ZGVnN4vl4l4_sincospif
+; SLEEF-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; SLEEF-NEXT:    mov x0, x20
+; SLEEF-NEXT:    mov x1, x19
+; SLEEF-NEXT:    bl _ZGVnN4vl4l4_sincospif
+; SLEEF-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
+; SLEEF-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
+; SLEEF-NEXT:    add sp, sp, #64
+; SLEEF-NEXT:    ret
+;
+; ARMPL-LABEL: test_sincospi_v12f32:
+; ARMPL:       // %bb.0:
+; ARMPL-NEXT:    str x30, [sp, #-32]! // 8-byte Folded Spill
+; ARMPL-NEXT:    stp x20, x19, [sp, #16] // 16-byte Folded Spill
+; ARMPL-NEXT:    .cfi_def_cfa_offset 32
+; ARMPL-NEXT:    .cfi_offset w19, -8
+; ARMPL-NEXT:    .cfi_offset w20, -16
+; ARMPL-NEXT:    .cfi_offset w30, -32
+; ARMPL-NEXT:    fmov s17, s0
+; ARMPL-NEXT:    fmov s16, s4
+; ARMPL-NEXT:    // kill: def $s1 killed $s1 def $q1
+; ARMPL-NEXT:    add x8, sp, #48
+; ARMPL-NEXT:    ldr s0, [sp, #32]
+; ARMPL-NEXT:    // kill: def $s5 killed $s5 def $q5
+; ARMPL-NEXT:    add x9, sp, #56
+; ARMPL-NEXT:    // kill: def $s6 killed $s6 def $q6
+; ARMPL-NEXT:    // kill: def $s2 killed $s2 def $q2
+; ARMPL-NEXT:    mov x19, x1
+; ARMPL-NEXT:    mov x20, x0
+; ARMPL-NEXT:    add x0, x0, #32
+; ARMPL-NEXT:    add x1, x1, #32
+; ARMPL-NEXT:    // kill: def $s7 killed $s7 def $q7
+; ARMPL-NEXT:    // kill: def $s3 killed $s3 def $q3
+; ARMPL-NEXT:    mov v17.s[1], v1.s[0]
+; ARMPL-NEXT:    ldr s1, [x8]
+; ARMPL-NEXT:    mov v16.s[1], v5.s[0]
+; ARMPL-NEXT:    add x8, sp, #40
+; ARMPL-NEXT:    ld1 { v0.s }[1], [x8]
+; ARMPL-NEXT:    ld1 { v1.s }[1], [x9]
+; ARMPL-NEXT:    mov v17.s[2], v2.s[0]
+; ARMPL-NEXT:    mov v16.s[2], v6.s[0]
+; ARMPL-NEXT:    zip1 v0.2d, v0.2d, v1.2d
+; ARMPL-NEXT:    mov v17.s[3], v3.s[0]
+; ARMPL-NEXT:    mov v16.s[3], v7.s[0]
+; ARMPL-NEXT:    bl armpl_vsincospiq_f32
+; ARMPL-NEXT:    mov v0.16b, v16.16b
+; ARMPL-NEXT:    add x0, x20, #16
+; ARMPL-NEXT:    add x1, x19, #16
+; ARMPL-NEXT:    bl armpl_vsincospiq_f32
+; ARMPL-NEXT:    mov v0.16b, v17.16b
+; ARMPL-NEXT:    mov x0, x20
+; ARMPL-NEXT:    mov x1, x19
+; ARMPL-NEXT:    bl armpl_vsincospiq_f32
+; ARMPL-NEXT:    ldp x20, x19, [sp, #16] // 16-byte Folded Reload
+; ARMPL-NEXT:    ldr x30, [sp], #32 // 8-byte Folded Reload
+; ARMPL-NEXT:    ret
+  %result = call { <12 x float>, <12 x float> } @llvm.sincospi.v12f32(<12 x float> %x)
+  %result.0 = extractvalue { <12 x float>, <12 x float> } %result, 0
+  %result.1 = extractvalue { <12 x float>, <12 x float> } %result, 1
+  store <12 x float> %result.0, ptr %out_sin, align 4
+  store <12 x float> %result.1, ptr %out_cos, align 4
+  ret void
+}
+
+; 2 + 2 + 2.
+define void @test_sincospi_v6f64(<6 x double> %x, ptr noalias %out_sin, ptr noalias %out_cos) {
+; SLEEF-LABEL: test_sincospi_v6f64:
+; SLEEF:       // %bb.0:
+; SLEEF-NEXT:    sub sp, sp, #64
+; SLEEF-NEXT:    str x30, [sp, #32] // 8-byte Spill
+; SLEEF-NEXT:    stp x20, x19, [sp, #48] // 16-byte Folded Spill
+; SLEEF-NEXT:    .cfi_def_cfa_offset 64
+; SLEEF-NEXT:    .cfi_offset w19, -8
+; SLEEF-NEXT:    .cfi_offset w20, -16
+; SLEEF-NEXT:    .cfi_offset w30, -32
+; SLEEF-NEXT:    // kill: def $d4 killed $d4 def $q4
+; SLEEF-NEXT:    // kill: def $d2 killed $d2 def $q2
+; SLEEF-NEXT:    // kill: def $d0 killed $d0 def $q0
+; SLEEF-NEXT:    // kill: def $d5 killed $d5 def $q5
+; SLEEF-NEXT:    // kill: def $d3 killed $d3 def $q3
+; SLEEF-NEXT:    // kill: def $d1 killed $d1 def $q1
+; SLEEF-NEXT:    mov x19, x1
+; SLEEF-NEXT:    mov x20, x0
+; SLEEF-NEXT:    add x0, x0, #32
+; SLEEF-NEXT:    mov v2.d[1], v3.d[0]
+; SLEEF-NEXT:    mov v0.d[1], v1.d[0]
+; SLEEF-NEXT:    mov v4.d[1], v5.d[0]
+; SLEEF-NEXT:    add x1, x1, #32
+; SLEEF-NEXT:    stp q2, q0, [sp] // 32-byte Folded Spill
+; SLEEF-NEXT:    mov v0.16b, v4.16b
+; SLEEF-NEXT:    bl _ZGVnN2vl8l8_sincospi
+; SLEEF-NEXT:    ldr q0, [sp] // 16-byte Reload
+; SLEEF-NEXT:    add x0, x20, #16
+; SLEEF-NEXT:    add x1, x19, #16
+; SLEEF-NEXT:    bl _ZGVnN2vl8l8_sincospi
+; SLEEF-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; SLEEF-NEXT:    mov x0, x20
+; SLEEF-NEXT:    mov x1, x19
+; SLEEF-NEXT:    bl _ZGVnN2vl8l8_sincospi
+; SLEEF-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
+; SLEEF-NEXT:    ldr x30, [sp, #32] // 8-byte Reload
+; SLEEF-NEXT:    add sp, sp, #64
+; SLEEF-NEXT:    ret
+;
+; ARMPL-LABEL: test_sincospi_v6f64:
+; ARMPL:       // %bb.0:
+; ARMPL-NEXT:    str x30, [sp, #-32]! // 8-byte Folded Spill
+; ARMPL-NEXT:    stp x20, x19, [sp, #16] // 16-byte Folded Spill
+; ARMPL-NEXT:    .cfi_def_cfa_offset 32
+; ARMPL-NEXT:    .cfi_offset w19, -8
+; ARMPL-NEXT:    .cfi_offset w20, -16
+; ARMPL-NEXT:    .cfi_offset w30, -32
+; ARMPL-NEXT:    // kill: def $d4 killed $d4 def $q4
+; ARMPL-NEXT:    // kill: def $d5 killed $d5 def $q5
+; ARMPL-NEXT:    fmov d16, d2
+; ARMPL-NEXT:    fmov d17, d0
+; ARMPL-NEXT:    mov x19, x1
+; ARMPL-NEXT:    mov v4.d[1], v5.d[0]
+; ARMPL-NEXT:    mov x20, x0
+; ARMPL-NEXT:    add x0, x0, #32
+; ARMPL-NEXT:    add x1, x1, #32
+; ARMPL-NEXT:    // kill: def $d3 killed $d3 def $q3
+; ARMPL-NEXT:    // kill: def $d1 killed $d1 def $q1
+; ARMPL-NEXT:    mov v16.d[1], v3.d[0]
+; ARMPL-NEXT:    mov v17.d[1], v1.d[0]
+; ARMPL-NEXT:    mov v0.16b, v4.16b
+; ARMPL-NEXT:    bl armpl_vsincospiq_f64
+; ARMPL-NEXT:    mov v0.16b, v16.16b
+; ARMPL-NEXT:    add x0, x20, #16
+; ARMPL-NEXT:    add x1, x19, #16
+; ARMPL-NEXT:    bl armpl_vsincospiq_f64
+; ARMPL-NEXT:    mov v0.16b, v17.16b
+; ARMPL-NEXT:    mov x0, x20
+; ARMPL-NEXT:    mov x1, x19
+; ARMPL-NEXT:    bl armpl_vsincospiq_f64
+; ARMPL-NEXT:    ldp x20, x19, [sp, #16] // 16-byte Folded Reload
+; ARMPL-NEXT:    ldr x30, [sp], #32 // 8-byte Folded Reload
+; ARMPL-NEXT:    ret
+  %result = call { <6 x double>, <6 x double> } @llvm.sincospi.v6f64(<6 x double> %x)
+  %result.0 = extractvalue { <6 x double>, <6 x double> } %result, 0
+  %result.1 = extractvalue { <6 x double>, <6 x double> } %result, 1
+  store <6 x double> %result.0, ptr %out_sin, align 8
+  store <6 x double> %result.1, ptr %out_cos, align 8
+  ret void
+}
