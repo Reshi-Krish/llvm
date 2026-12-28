@@ -138,3 +138,184 @@ define <4 x float> @modf_store_merging_load_before_store(<4 x float> %x, ptr %ou
   %return = fadd <4 x float> %original_intergral, %result.0
   ret <4 x float> %return
 }
+
+; Widths that are not a power of two use the widest routines that fit, and scalar
+; calls for any elements left over.
+define void @test_modf_v6f32(<6 x float> %x, ptr noalias %out_frac, ptr noalias %out_integral) {
+; SLEEF-LABEL: test_modf_v6f32:
+; SLEEF:       // %bb.0:
+; SLEEF-NEXT:    sub sp, sp, #80
+; SLEEF-NEXT:    str d8, [sp, #32] // 8-byte Spill
+; SLEEF-NEXT:    stp x30, x21, [sp, #48] // 16-byte Folded Spill
+; SLEEF-NEXT:    stp x20, x19, [sp, #64] // 16-byte Folded Spill
+; SLEEF-NEXT:    .cfi_def_cfa_offset 80
+; SLEEF-NEXT:    .cfi_offset w19, -8
+; SLEEF-NEXT:    .cfi_offset w20, -16
+; SLEEF-NEXT:    .cfi_offset w21, -24
+; SLEEF-NEXT:    .cfi_offset w30, -32
+; SLEEF-NEXT:    .cfi_offset b8, -48
+; SLEEF-NEXT:    // kill: def $s0 killed $s0 def $q0
+; SLEEF-NEXT:    // kill: def $s1 killed $s1 def $q1
+; SLEEF-NEXT:    // kill: def $s2 killed $s2 def $q2
+; SLEEF-NEXT:    // kill: def $s3 killed $s3 def $q3
+; SLEEF-NEXT:    mov x20, x0
+; SLEEF-NEXT:    add x0, sp, #44
+; SLEEF-NEXT:    mov x19, x1
+; SLEEF-NEXT:    mov v0.s[1], v1.s[0]
+; SLEEF-NEXT:    fmov s8, s4
+; SLEEF-NEXT:    add x21, sp, #44
+; SLEEF-NEXT:    mov v0.s[2], v2.s[0]
+; SLEEF-NEXT:    mov v0.s[3], v3.s[0]
+; SLEEF-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; SLEEF-NEXT:    fmov s0, s5
+; SLEEF-NEXT:    bl modff
+; SLEEF-NEXT:    // kill: def $s0 killed $s0 def $q0
+; SLEEF-NEXT:    str q0, [sp] // 16-byte Spill
+; SLEEF-NEXT:    add x0, sp, #40
+; SLEEF-NEXT:    fmov s0, s8
+; SLEEF-NEXT:    bl modff
+; SLEEF-NEXT:    ldr q1, [sp] // 16-byte Reload
+; SLEEF-NEXT:    // kill: def $s0 killed $s0 def $q0
+; SLEEF-NEXT:    mov x0, x19
+; SLEEF-NEXT:    mov v0.s[1], v1.s[0]
+; SLEEF-NEXT:    str q0, [sp] // 16-byte Spill
+; SLEEF-NEXT:    ldr q0, [sp, #16] // 16-byte Reload
+; SLEEF-NEXT:    bl _ZGVnN4vl4_modff
+; SLEEF-NEXT:    ldr s1, [sp, #40]
+; SLEEF-NEXT:    ldr d8, [sp, #32] // 8-byte Reload
+; SLEEF-NEXT:    ld1 { v1.s }[1], [x21]
+; SLEEF-NEXT:    str q0, [x20]
+; SLEEF-NEXT:    ldr q0, [sp] // 16-byte Reload
+; SLEEF-NEXT:    ldp x30, x21, [sp, #48] // 16-byte Folded Reload
+; SLEEF-NEXT:    str d0, [x20, #16]
+; SLEEF-NEXT:    str d1, [x19, #16]
+; SLEEF-NEXT:    ldp x20, x19, [sp, #64] // 16-byte Folded Reload
+; SLEEF-NEXT:    add sp, sp, #80
+; SLEEF-NEXT:    ret
+;
+; ARMPL-LABEL: test_modf_v6f32:
+; ARMPL:       // %bb.0:
+; ARMPL-NEXT:    sub sp, sp, #80
+; ARMPL-NEXT:    str d8, [sp, #32] // 8-byte Spill
+; ARMPL-NEXT:    stp x30, x21, [sp, #48] // 16-byte Folded Spill
+; ARMPL-NEXT:    stp x20, x19, [sp, #64] // 16-byte Folded Spill
+; ARMPL-NEXT:    .cfi_def_cfa_offset 80
+; ARMPL-NEXT:    .cfi_offset w19, -8
+; ARMPL-NEXT:    .cfi_offset w20, -16
+; ARMPL-NEXT:    .cfi_offset w21, -24
+; ARMPL-NEXT:    .cfi_offset w30, -32
+; ARMPL-NEXT:    .cfi_offset b8, -48
+; ARMPL-NEXT:    // kill: def $s0 killed $s0 def $q0
+; ARMPL-NEXT:    // kill: def $s1 killed $s1 def $q1
+; ARMPL-NEXT:    // kill: def $s2 killed $s2 def $q2
+; ARMPL-NEXT:    // kill: def $s3 killed $s3 def $q3
+; ARMPL-NEXT:    mov x20, x0
+; ARMPL-NEXT:    add x0, sp, #44
+; ARMPL-NEXT:    mov x19, x1
+; ARMPL-NEXT:    mov v0.s[1], v1.s[0]
+; ARMPL-NEXT:    fmov s8, s4
+; ARMPL-NEXT:    add x21, sp, #44
+; ARMPL-NEXT:    mov v0.s[2], v2.s[0]
+; ARMPL-NEXT:    mov v0.s[3], v3.s[0]
+; ARMPL-NEXT:    str q0, [sp, #16] // 16-byte Spill
+; ARMPL-NEXT:    fmov s0, s5
+; ARMPL-NEXT:    bl modff
+; ARMPL-NEXT:    // kill: def $s0 killed $s0 def $q0
+; ARMPL-NEXT:    str q0, [sp] // 16-byte Spill
+; ARMPL-NEXT:    add x0, sp, #40
+; ARMPL-NEXT:    fmov s0, s8
+; ARMPL-NEXT:    bl modff
+; ARMPL-NEXT:    fmov s16, s0
+; ARMPL-NEXT:    ldp q1, q0, [sp] // 32-byte Folded Reload
+; ARMPL-NEXT:    mov x0, x19
+; ARMPL-NEXT:    mov v16.s[1], v1.s[0]
+; ARMPL-NEXT:    bl armpl_vmodfq_f32
+; ARMPL-NEXT:    ldr s1, [sp, #40]
+; ARMPL-NEXT:    ldr d8, [sp, #32] // 8-byte Reload
+; ARMPL-NEXT:    ld1 { v1.s }[1], [x21]
+; ARMPL-NEXT:    str q0, [x20]
+; ARMPL-NEXT:    str d16, [x20, #16]
+; ARMPL-NEXT:    ldp x30, x21, [sp, #48] // 16-byte Folded Reload
+; ARMPL-NEXT:    str d1, [x19, #16]
+; ARMPL-NEXT:    ldp x20, x19, [sp, #64] // 16-byte Folded Reload
+; ARMPL-NEXT:    add sp, sp, #80
+; ARMPL-NEXT:    ret
+  %result = call { <6 x float>, <6 x float> } @llvm.modf.v6f32(<6 x float> %x)
+  %result.0 = extractvalue { <6 x float>, <6 x float> } %result, 0
+  %result.1 = extractvalue { <6 x float>, <6 x float> } %result, 1
+  store <6 x float> %result.0, ptr %out_frac, align 4
+  store <6 x float> %result.1, ptr %out_integral, align 4
+  ret void
+}
+
+define void @test_modf_v3f64(<3 x double> %x, ptr noalias %out_frac, ptr noalias %out_integral) {
+; SLEEF-LABEL: test_modf_v3f64:
+; SLEEF:       // %bb.0:
+; SLEEF-NEXT:    sub sp, sp, #64
+; SLEEF-NEXT:    str d8, [sp, #32] // 8-byte Spill
+; SLEEF-NEXT:    str x30, [sp, #40] // 8-byte Spill
+; SLEEF-NEXT:    stp x20, x19, [sp, #48] // 16-byte Folded Spill
+; SLEEF-NEXT:    .cfi_def_cfa_offset 64
+; SLEEF-NEXT:    .cfi_offset w19, -8
+; SLEEF-NEXT:    .cfi_offset w20, -16
+; SLEEF-NEXT:    .cfi_offset w30, -24
+; SLEEF-NEXT:    .cfi_offset b8, -32
+; SLEEF-NEXT:    // kill: def $d0 killed $d0 def $q0
+; SLEEF-NEXT:    // kill: def $d1 killed $d1 def $q1
+; SLEEF-NEXT:    mov x20, x0
+; SLEEF-NEXT:    mov x0, x1
+; SLEEF-NEXT:    mov x19, x1
+; SLEEF-NEXT:    mov v0.d[1], v1.d[0]
+; SLEEF-NEXT:    fmov d8, d2
+; SLEEF-NEXT:    bl _ZGVnN2vl8_modf
+; SLEEF-NEXT:    str q0, [sp] // 16-byte Spill
+; SLEEF-NEXT:    fmov d0, d8
+; SLEEF-NEXT:    add x0, sp, #24
+; SLEEF-NEXT:    bl modf
+; SLEEF-NEXT:    ldp d1, d8, [sp, #24] // 8-byte Folded Reload
+; SLEEF-NEXT:    ldr q2, [sp] // 16-byte Reload
+; SLEEF-NEXT:    str d0, [x20, #16]
+; SLEEF-NEXT:    ldr x30, [sp, #40] // 8-byte Reload
+; SLEEF-NEXT:    str q2, [x20]
+; SLEEF-NEXT:    str d1, [x19, #16]
+; SLEEF-NEXT:    ldp x20, x19, [sp, #48] // 16-byte Folded Reload
+; SLEEF-NEXT:    add sp, sp, #64
+; SLEEF-NEXT:    ret
+;
+; ARMPL-LABEL: test_modf_v3f64:
+; ARMPL:       // %bb.0:
+; ARMPL-NEXT:    sub sp, sp, #48
+; ARMPL-NEXT:    str x30, [sp, #16] // 8-byte Spill
+; ARMPL-NEXT:    stp x20, x19, [sp, #32] // 16-byte Folded Spill
+; ARMPL-NEXT:    .cfi_def_cfa_offset 48
+; ARMPL-NEXT:    .cfi_offset w19, -8
+; ARMPL-NEXT:    .cfi_offset w20, -16
+; ARMPL-NEXT:    .cfi_offset w30, -32
+; ARMPL-NEXT:    // kill: def $d0 killed $d0 def $q0
+; ARMPL-NEXT:    // kill: def $d1 killed $d1 def $q1
+; ARMPL-NEXT:    mov x20, x0
+; ARMPL-NEXT:    mov x0, x1
+; ARMPL-NEXT:    mov x19, x1
+; ARMPL-NEXT:    mov v0.d[1], v1.d[0]
+; ARMPL-NEXT:    fmov d16, d2
+; ARMPL-NEXT:    bl armpl_vmodfq_f64
+; ARMPL-NEXT:    str q0, [sp] // 16-byte Spill
+; ARMPL-NEXT:    fmov d0, d16
+; ARMPL-NEXT:    add x0, sp, #24
+; ARMPL-NEXT:    bl modf
+; ARMPL-NEXT:    ldr d1, [sp, #24]
+; ARMPL-NEXT:    ldr q2, [sp] // 16-byte Reload
+; ARMPL-NEXT:    str d0, [x20, #16]
+; ARMPL-NEXT:    ldr x30, [sp, #16] // 8-byte Reload
+; ARMPL-NEXT:    str q2, [x20]
+; ARMPL-NEXT:    str d1, [x19, #16]
+; ARMPL-NEXT:    ldp x20, x19, [sp, #32] // 16-byte Folded Reload
+; ARMPL-NEXT:    add sp, sp, #48
+; ARMPL-NEXT:    ret
+  %result = call { <3 x double>, <3 x double> } @llvm.modf.v3f64(<3 x double> %x)
+  %result.0 = extractvalue { <3 x double>, <3 x double> } %result, 0
+  %result.1 = extractvalue { <3 x double>, <3 x double> } %result, 1
+  store <3 x double> %result.0, ptr %out_frac, align 8
+  store <3 x double> %result.1, ptr %out_integral, align 8
+  ret void
+}

@@ -30,3 +30,32 @@ define void @test_sincospi_v4f64(<4 x double> %x, ptr noalias %out_sin, ptr noal
   store <4 x double> %result.1, ptr %out_cos, align 8
   ret void
 }
+
+define void @test_modf_v8f32(<8 x float> %x, ptr noalias %out_frac, ptr noalias %out_integral) {
+; CHECK-LABEL: test_modf_v8f32:
+; CHECK:    bl _ZGVnN4vl4_modff
+; CHECK:    bl _ZGVnN4vl4_modff
+; CHECK:    ptrue p0.d, vl2
+; CHECK:    ptrue p1.s, vl4
+; CHECK:    ptrue p0.s, vl8
+  %result = call { <8 x float>, <8 x float> } @llvm.modf.v8f32(<8 x float> %x)
+  %result.0 = extractvalue { <8 x float>, <8 x float> } %result, 0
+  %result.1 = extractvalue { <8 x float>, <8 x float> } %result, 1
+  store <8 x float> %result.0, ptr %out_frac, align 4
+  store <8 x float> %result.1, ptr %out_integral, align 4
+  ret void
+}
+
+define void @test_modf_v4f64(<4 x double> %x, ptr noalias %out_frac, ptr noalias %out_integral) {
+; CHECK-LABEL: test_modf_v4f64:
+; CHECK:    bl _ZGVnN2vl8_modf
+; CHECK:    bl _ZGVnN2vl8_modf
+; CHECK:    ptrue p0.d, vl2
+; CHECK:    ptrue p0.d, vl4
+  %result = call { <4 x double>, <4 x double> } @llvm.modf.v4f64(<4 x double> %x)
+  %result.0 = extractvalue { <4 x double>, <4 x double> } %result, 0
+  %result.1 = extractvalue { <4 x double>, <4 x double> } %result, 1
+  store <4 x double> %result.0, ptr %out_frac, align 8
+  store <4 x double> %result.1, ptr %out_integral, align 8
+  ret void
+}

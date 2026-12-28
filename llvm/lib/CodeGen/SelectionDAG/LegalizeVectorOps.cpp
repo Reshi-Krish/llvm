@@ -967,9 +967,11 @@ SDValue VectorLegalizer::ExpandStore(SDNode *N) {
   return TF;
 }
 
+using LibcallSelector = RTLIB::Libcall (*)(EVT);
+
 /// Return the RTLIB::get<OP>(EVT) selector for the libcall family implementing
 /// the vector math opcode \p Opc, or null if there is none.
-static RTLIB::Libcall (*getVecMathLibcallSelector(unsigned Opc))(EVT) {
+static LibcallSelector getVecMathLibcallSelector(unsigned Opc) {
   switch (Opc) {
   case ISD::FREM:
     return RTLIB::getREM;
@@ -1013,6 +1015,8 @@ static RTLIB::Libcall (*getVecMathLibcallSelector(unsigned Opc))(EVT) {
     return RTLIB::getSINCOS;
   case ISD::FSINCOSPI:
     return RTLIB::getSINCOSPI;
+  case ISD::FMODF:
+    return RTLIB::getMODF;
   default:
     return nullptr;
   }
@@ -1020,7 +1024,7 @@ static RTLIB::Libcall (*getVecMathLibcallSelector(unsigned Opc))(EVT) {
 
 bool llvm::hasNarrowerVecMathRoutine(const SelectionDAG &DAG, unsigned Opc,
                                      EVT VT) {
-  auto *GetLibcall = getVecMathLibcallSelector(Opc);
+  LibcallSelector GetLibcall = getVecMathLibcallSelector(Opc);
   if (!GetLibcall || !VT.isFixedLengthVector())
     return false;
 
@@ -1396,7 +1400,7 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
   case ISD::FEXP:
   case ISD::FEXP2:
   case ISD::FEXP10: {
-    auto GetLibcall = getVecMathLibcallSelector(Node->getOpcode());
+    LibcallSelector GetLibcall = getVecMathLibcallSelector(Node->getOpcode());
     if (tryExpandVecMathCall(Node, GetLibcall, Results) ||
         trySplitVecMathCall(Node, Results))
       return;
@@ -1408,6 +1412,8 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     if (LC != RTLIB::UNKNOWN_LIBCALL &&
         TLI.expandMultipleResultFPLibCall(DAG, LC, Node, Results,
                                           /*CallRetResNo=*/0))
+      return;
+    if (trySplitVecMathCall(Node, Results))
       return;
     break;
   }
@@ -2405,7 +2411,7 @@ bool VectorLegalizer::tryExpandVecMathCall(
 // Try to split a libm node in half when a vector math routine is only available
 // at a narrower legal width. The halves are legalized again, so the split
 // repeats until the width of the routine is reached. This must only be tried
-// after expanding to a routine of the node's own width has failed.
+// after expanding to a routine of the node's own width or wider has failed.
 bool VectorLegalizer::trySplitVecMathCall(SDNode *Node,
                                           SmallVectorImpl<SDValue> &Results) {
   assert(!Node->isStrictFPOpcode() && "Unexpected strict fp operation!");

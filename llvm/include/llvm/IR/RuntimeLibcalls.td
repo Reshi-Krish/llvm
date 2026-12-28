@@ -394,8 +394,8 @@ foreach FPTy = [F32, F64, F80, F128, PPCF128] in {
 // RTLIB::get<base>(EVT) and, for families with an intrinsic, the IR-level
 // getLibcallForIntrinsic() mapping. See RuntimeLibcallFamily.
 defvar Vec4F32_2F64 = ["V4F32", "V2F64", "NXV4F32", "NXV2F64"];
-defvar VecF32F64 = ["V2F32", "V4F32", "V8F32", "V16F32", "NXV4F32",
-                    "V2F64", "V4F64", "V8F64", "NXV2F64"];
+defvar VecF32F64 = ["V2F32", "V4F32", "V8F32", "V16F32", "V2F64", "V4F64",
+                    "V8F64", "NXV4F32", "NXV2F64"];
 
 class StrictFP<string base> {
   list<string> ret = [base, "experimental_constrained_"#base];
@@ -414,7 +414,7 @@ def : RuntimeLibcallFamily<"SINCOS", ["sincos"],
 def : RuntimeLibcallFamily<"SINCOSPI", ["sincospi"], Vec4F32_2F64>;
 def : RuntimeLibcallFamily<"SINCOS_STRET">;
 def : RuntimeLibcallFamily<"MODF", ["modf"], Vec4F32_2F64>;
-def : RuntimeLibcallFamily<"REM", [], VecF32F64>;
+def : RuntimeLibcallFamily<"REM", [], Vec4F32_2F64>;
 def : RuntimeLibcallFamily<"LROUND", StrictFP<"lround">.ret>;
 def : RuntimeLibcallFamily<"LLROUND", StrictFP<"llround">.ret>;
 def : RuntimeLibcallFamily<"LRINT", StrictFP<"lrint">.ret>;
