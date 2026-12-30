@@ -20,9 +20,8 @@
 ; O0-NEXT: function
 ; O0-NEXT:   expand-ir-insts<O0>
 ; O0-NEXT:   atomic-expand
-; O0-NEXT: ppc-lower-massv-entries
 ; O0-AIX-NEXT: ppc-prepare-ifuncs-on-aix
-; O0-NEXT: function
+; O0-AIX-NEXT: function
 ; O0-NEXT:   verify
 ; O0-NEXT:   gc-lowering
 ; O0-NEXT: shadow-stack-gc-lowering
@@ -31,6 +30,8 @@
 ; O0-NEXT:   ee-instrument<post-inline>
 ; O0-NEXT:   scalarize-masked-mem-intrin
 ; O0-NEXT:   expand-reductions
+; O0-NEXT: ppc-lower-massv-entries
+; O0-NEXT: function
 ; O0-NEXT:   sjlj-eh-prepare
 ; O0-NEXT:   dwarf-eh-prepare
 ; O0-NEXT:   inline-asm-prepare
@@ -80,8 +81,6 @@
 ; O3-NEXT:   expand-ir-insts<O3>
 ; O3-NEXT:   ppc-bool-ret-to-int
 ; O3-NEXT:   atomic-expand
-; O3-NEXT: ppc-lower-massv-entries
-; O3-NEXT: function
 ; O3-NEXT:   separate-const-offset-from-gep<lower-gep>
 ; O3-NEXT:   early-cse<>
 ; O3-NEXT:   loop-mssa
@@ -102,6 +101,8 @@
 ; O3-NEXT:   ee-instrument<post-inline>
 ; O3-NEXT:   scalarize-masked-mem-intrin
 ; O3-NEXT:   expand-reductions
+; O3-NEXT: ppc-lower-massv-entries
+; O3-NEXT: function
 ; O3-NEXT:   codegenprepare
 ; O3-NEXT:   sjlj-eh-prepare
 ; O3-NEXT:   dwarf-eh-prepare
