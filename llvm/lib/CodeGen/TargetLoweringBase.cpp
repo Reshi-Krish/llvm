@@ -538,6 +538,57 @@ RTLIB::Libcall RTLIB::getUINTTOFP(EVT OpVT, EVT RetVT) {
 #define GET_RUNTIME_LIBCALL_FP_SELECTORS
 #include "llvm/IR/RuntimeLibcalls.inc"
 
+RTLIB::Libcall RTLIB::getVecMathLibcall(unsigned Opc, EVT VT) {
+  switch (Opc) {
+  case ISD::FREM:
+    return getREM(VT);
+  case ISD::FPOW:
+    return getPOW(VT);
+  case ISD::FCBRT:
+    return getCBRT(VT);
+  case ISD::FSIN:
+    return getSIN(VT);
+  case ISD::FCOS:
+    return getCOS(VT);
+  case ISD::FTAN:
+    return getTAN(VT);
+  case ISD::FASIN:
+    return getASIN(VT);
+  case ISD::FACOS:
+    return getACOS(VT);
+  case ISD::FATAN:
+    return getATAN(VT);
+  case ISD::FATAN2:
+    return getATAN2(VT);
+  case ISD::FSINH:
+    return getSINH(VT);
+  case ISD::FCOSH:
+    return getCOSH(VT);
+  case ISD::FTANH:
+    return getTANH(VT);
+  case ISD::FLOG:
+    return getLOG(VT);
+  case ISD::FLOG2:
+    return getLOG2(VT);
+  case ISD::FLOG10:
+    return getLOG10(VT);
+  case ISD::FEXP:
+    return getEXP(VT);
+  case ISD::FEXP2:
+    return getEXP2(VT);
+  case ISD::FEXP10:
+    return getEXP10(VT);
+  case ISD::FSINCOS:
+    return getSINCOS(VT);
+  case ISD::FSINCOSPI:
+    return getSINCOSPI(VT);
+  case ISD::FMODF:
+    return getMODF(VT);
+  default:
+    return UNKNOWN_LIBCALL;
+  }
+}
+
 static RTLIB::Libcall getOutlineAtomicHelper(const RTLIB::Libcall (&LC)[5][4],
                                              AtomicOrdering Order,
                                              uint64_t MemSize) {

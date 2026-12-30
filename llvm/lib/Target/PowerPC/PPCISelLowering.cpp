@@ -5862,6 +5862,17 @@ PPCTargetLowering::LowerCall(TargetLowering::CallLoweringInfo &CLI,
   bool isPatchPoint                     = CLI.IsPatchPoint;
   const CallBase *CB                    = CLI.CB;
 
+  // The MASSV library only has routines with a subtarget suffix. The
+  // PPCLowerMASSVEntries pass adds it to the calls in the IR, add it here to
+  // the calls created by the legalizer.
+  if (auto *ES = dyn_cast<ExternalSymbolSDNode>(Callee);
+      ES && isMASSVFunc(ES->getSymbol())) {
+    std::string Name = (ES->getSymbol() + getMASSVSuffix(Subtarget)).str();
+    Callee = DAG.getExternalSymbol(
+        DAG.getMachineFunction().createExternalSymbolName(Name),
+        Callee.getValueType());
+  }
+
   if (isTailCall) {
     MachineFunction &MF = DAG.getMachineFunction();
     CallingConv::ID CallerCC = MF.getFunction().getCallingConv();

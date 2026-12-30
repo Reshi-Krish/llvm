@@ -879,18 +879,6 @@ bool PreISelIntrinsicLowering::lowerIntrinsics(Module &M) const {
     case Intrinsic::sinh:
     case Intrinsic::tan:
     case Intrinsic::tanh:
-      Changed |= forEachCall(F, [&](CallInst *CI) {
-        Type *Ty = CI->getArgOperand(0)->getType();
-        if (!isa<ScalableVectorType>(Ty))
-          return false;
-        const TargetLowering *TL = TM.getSubtargetImpl(F)->getTargetLowering();
-        unsigned Op = TL->IntrinsicIDToISD(F.getIntrinsicID());
-        assert(Op != ISD::DELETED_NODE && "unsupported intrinsic");
-        if (!TL->isOperationExpand(Op, EVT::getEVT(Ty)))
-          return false;
-        return lowerVectorIntrinsicAsLoop(M, CI);
-      });
-      break;
     case Intrinsic::modf:
     case Intrinsic::sincos:
     case Intrinsic::sincospi:
@@ -906,21 +894,7 @@ bool PreISelIntrinsicLowering::lowerIntrinsics(Module &M) const {
         if (!TL->isOperationExpand(Op, VT))
           return false;
         // The vector legalizer can expand these to a vector math library call.
-        RTLIB::Libcall LC;
-        switch (Op) {
-        case ISD::FMODF:
-          LC = RTLIB::getMODF(VT);
-          break;
-        case ISD::FSINCOS:
-          LC = RTLIB::getSINCOS(VT);
-          break;
-        case ISD::FSINCOSPI:
-          LC = RTLIB::getSINCOSPI(VT);
-          break;
-        default:
-          llvm_unreachable("unexpected intrinsic");
-        }
-
+        RTLIB::Libcall LC = RTLIB::getVecMathLibcall(Op, VT);
         const LibcallLoweringInfo &Libcalls =
             getLibcallLowering(ModuleLibcalls, *Subtarget);
         if (Libcalls.getVectorLibcallImplOrMasked(LC) != RTLIB::Unsupported)

@@ -6223,6 +6223,15 @@ public:
   /// consisting of zext/sext, extract_subvector, mul and add operations.
   SDValue expandPartialReduceMLA(SDNode *Node, SelectionDAG &DAG) const;
 
+  /// Return true if \p VT is legal and there is a vector math routine for the
+  /// opcode \p Opc at exactly that width.
+  bool hasVecMathRoutine(const SelectionDAG &DAG, unsigned Opc, EVT VT) const;
+
+  /// Return true if there is a vector math routine for the opcode \p Opc at a
+  /// legal power-of-two width that is narrower than \p VT.
+  bool hasNarrowerVecMathRoutine(const SelectionDAG &DAG, unsigned Opc,
+                                 EVT VT) const;
+
   /// Expands a node with multiple results to an FP or vector libcall. The
   /// libcall is expected to take all the operands of the \p Node followed by
   /// output pointers for each of the results. \p CallRetResNo can be optionally

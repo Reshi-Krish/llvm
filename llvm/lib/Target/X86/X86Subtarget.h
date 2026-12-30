@@ -141,6 +141,8 @@ public:
     return &FrameLowering;
   }
 
+  void initLibcallLoweringInfo(LibcallLoweringInfo &Info) const override;
+
   const X86SelectionDAGInfo *getSelectionDAGInfo() const override {
     return &TSInfo;
   }

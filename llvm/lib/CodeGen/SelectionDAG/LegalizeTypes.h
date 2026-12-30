@@ -1109,6 +1109,7 @@ private:
   SDValue WidenVecRes_UnarySameEltsWithScalarArg(SDNode *N);
   SDValue WidenVecRes_ExpOp(SDNode *N);
   SDValue WidenVecRes_Unary(SDNode *N);
+  SDValue WidenVecRes_SplitVecMathCall(SDNode *N, EVT WidenVT);
   SDValue WidenVecRes_InregOp(SDNode *N);
   SDValue WidenVecRes_UnaryOpWithTwoResults(SDNode *N, unsigned ResNo);
   SDValue WidenVecRes_PARTIAL_REDUCE_MLA(SDNode *N);

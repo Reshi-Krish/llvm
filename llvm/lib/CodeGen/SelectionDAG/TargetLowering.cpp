@@ -14844,6 +14844,27 @@ static bool canFoldStoreIntoLibCallOutputPointers(StoreSDNode *StoreNode,
                                        MaxSteps);
 }
 
+bool TargetLowering::hasVecMathRoutine(const SelectionDAG &DAG, unsigned Opc,
+                                       EVT VT) const {
+  RTLIB::Libcall LC = RTLIB::getVecMathLibcall(Opc, VT);
+  return isTypeLegal(VT) && DAG.getLibcalls().getVectorLibcallImplOrMasked(
+                                LC) != RTLIB::Unsupported;
+}
+
+bool TargetLowering::hasNarrowerVecMathRoutine(const SelectionDAG &DAG,
+                                               unsigned Opc, EVT VT) const {
+  if (!VT.isFixedLengthVector())
+    return false;
+
+  for (unsigned Width = llvm::bit_ceil(VT.getVectorNumElements()) / 2;
+       Width >= 2; Width /= 2)
+    if (hasVecMathRoutine(
+            DAG, Opc,
+            EVT::getVectorVT(*DAG.getContext(), VT.getScalarType(), Width)))
+      return true;
+  return false;
+}
+
 bool TargetLowering::expandMultipleResultFPLibCall(
     SelectionDAG &DAG, RTLIB::Libcall LC, SDNode *Node,
     SmallVectorImpl<SDValue> &Results,

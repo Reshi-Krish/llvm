@@ -21,6 +21,7 @@
 #include "llvm/CodeGen/GlobalISel/CallLowering.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelector.h"
+#include "llvm/CodeGen/LibcallLoweringInfo.h"
 #include "llvm/CodeGen/ScheduleDAGMutation.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/ConstantRange.h"
@@ -361,6 +362,23 @@ X86Subtarget::X86Subtarget(const Triple &TT, StringRef CPU, StringRef TuneCPU,
 
 // Define the virtual destructor out-of-line for build efficiency.
 X86Subtarget::~X86Subtarget() = default;
+
+void X86Subtarget::initLibcallLoweringInfo(LibcallLoweringInfo &Info) const {
+  // AMDLIBM needs AVX2 for its vector routines of any width, including the
+  // 128-bit ones. LIBMVEC and SVML check for it at run time instead. Without
+  // AVX the target may just be the generic baseline, so only skip the routines
+  // when compiling for a CPU that has AVX but not AVX2.
+  if (!hasAVX() || hasAVX2())
+    return;
+
+  for (RTLIB::Libcall LC : RTLIB::emittable_libcalls()) {
+    RTLIB::LibcallImpl Impl = Info.getLibcallImpl(LC);
+    if (Impl != RTLIB::Unsupported &&
+        RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Impl).starts_with(
+            "amd_vr"))
+      Info.setLibcallImpl(LC, RTLIB::Unsupported);
+  }
+}
 
 const CallLowering *X86Subtarget::getCallLowering() const {
   return CallLoweringInfo.get();

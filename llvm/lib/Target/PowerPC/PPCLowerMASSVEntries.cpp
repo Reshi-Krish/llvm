@@ -28,9 +28,14 @@ using namespace llvm;
 
 namespace {
 
-static StringRef MASSVFuncs[] = {
+struct MASSVFunc {
+  StringLiteral ScalarName;
+  StringLiteral VectorName;
+};
+
+static constexpr MASSVFunc MASSVFuncs[] = {
 #define TLI_DEFINE_MASSV_VECFUNCS
-#define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, VABI_PREFIX) VEC,
+#define TLI_DEFINE_VECFUNC(SCAL, VEC, VF, VABI_PREFIX) {SCAL, VEC},
 #include "llvm/Analysis/VecFuncs.def"
 #undef TLI_DEFINE_MASSV_VECFUNCS
 };
@@ -48,30 +53,47 @@ public:
 
 } // namespace
 
-/// Checks if the specified function name represents an entry in the MASSV
-/// library.
-static bool isMASSVFunc(StringRef Name) {
-  return llvm::is_contained(MASSVFuncs, Name);
+bool llvm::isMASSVFunc(StringRef Name) {
+  return llvm::any_of(MASSVFuncs, [Name](const MASSVFunc &Func) {
+    return Func.VectorName == Name;
+  });
+}
+
+/// Return the intrinsic that computes the same function as the generic MASSV
+/// routine \p Name, or Intrinsic::not_intrinsic if there is none.
+static Intrinsic::ID getIntrinsicForMASSVFunc(StringRef Name) {
+  for (const MASSVFunc &Func : MASSVFuncs)
+    if (Func.VectorName == Name && Func.ScalarName.starts_with("llvm."))
+      return Intrinsic::lookupIntrinsicID(Func.ScalarName);
+  return Intrinsic::not_intrinsic;
+}
+
+// Current support includes minimum subtarget Power8 for Linux and Power7 for
+// AIX.
+StringRef llvm::getMASSVSuffix(const PPCSubtarget &Subtarget) {
+  // TODO: add _P10 enties to Linux MASS lib and remove the check for AIX
+  if (Subtarget.isAIXABI() && Subtarget.hasP10Vector())
+    return "_P10";
+  if (Subtarget.hasP9Vector())
+    return "_P9";
+  if (Subtarget.hasP8Vector())
+    return "_P8";
+  if (Subtarget.isAIXABI())
+    return "_P7";
+  return "";
 }
 
 // FIXME:
-/// Returns a string corresponding to the specified PowerPC subtarget. e.g.:
-/// "_P8" for Power8, "_P9" for Power9. The string is used as a suffix while
-/// generating subtarget-specific MASSV library functions. Current support
-/// includes minimum subtarget Power8 for Linux and Power7 for AIX.
+/// Returns the MASSV suffix for the specified PowerPC subtarget. The string is
+/// used as a suffix while generating subtarget-specific MASSV library
+/// functions.
 static StringRef getCPUSuffix(const PPCSubtarget *Subtarget) {
   // Assume generic when Subtarget is unavailable.
   if (!Subtarget)
     return "";
-  // TODO: add _P10 enties to Linux MASS lib and remove the check for AIX
-  if (Subtarget->isAIXABI() && Subtarget->hasP10Vector())
-    return "_P10";
-  if (Subtarget->hasP9Vector())
-    return "_P9";
-  if (Subtarget->hasP8Vector())
-    return "_P8";
-  if (Subtarget->isAIXABI())
-    return "_P7";
+  StringRef Suffix = getMASSVSuffix(*Subtarget);
+  if (!Suffix.empty())
+    return Suffix;
 
   report_fatal_error(
       "Mininum subtarget for -vector-library=MASSV option is Power8 on Linux "
@@ -126,6 +148,17 @@ static bool lowerMASSVCall(CallInst *CI, Function &Func, Module &M,
   // Handling pow(x, 0.25), pow(x, 0.75), powf(x, 0.25), powf(x, 0.75)
   if (handlePowSpecialCases(CI, Func, M))
     return true;
+
+  // The library has no routines for this subtarget, but ReplaceWithVeclib does
+  // not know that. Go back to the intrinsic, which becomes scalar calls.
+  if (getMASSVSuffix(*Subtarget).empty()) {
+    Intrinsic::ID ID = getIntrinsicForMASSVFunc(Func.getName());
+    if (ID != Intrinsic::not_intrinsic) {
+      CI->setCalledFunction(
+          Intrinsic::getOrInsertDeclaration(&M, ID, CI->getType()));
+      return true;
+    }
+  }
 
   std::string MASSVEntryName = createMASSVFuncName(Func, Subtarget);
   FunctionCallee FCache = M.getOrInsertFunction(

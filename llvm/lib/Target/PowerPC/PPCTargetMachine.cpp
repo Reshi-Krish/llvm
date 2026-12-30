@@ -359,9 +359,6 @@ void PPCPassConfig::addIRPasses() {
     addPass(createPPCBoolRetToIntLegacyPass());
   addPass(createAtomicExpandLegacyPass());
 
-  // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  addPass(createPPCLowerMASSVEntriesLegacyPass());
-
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (TM->getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass)
@@ -388,6 +385,10 @@ void PPCPassConfig::addIRPasses() {
     addPass(createPPCPrepareIFuncsOnAIXLegacyPass());
 
   TargetPassConfig::addIRPasses();
+
+  // Lower generic MASSV routines to PowerPC subtarget-specific entries. This
+  // must run after ReplaceWithVeclib, which creates calls to them.
+  addPass(createPPCLowerMASSVEntriesLegacyPass());
 }
 
 bool PPCPassConfig::addPreISel() {

@@ -98,6 +98,10 @@ LLVM_ABI Libcall getUINTTOFP(EVT OpVT, EVT RetVT);
 #define GET_RUNTIME_LIBCALL_FP_SELECTOR_DECLS
 #include "llvm/IR/RuntimeLibcalls.inc"
 
+/// Return the libcall implementing the math opcode \p Opc, e.g. ISD::FEXP, for
+/// the vector type \p VT, or UNKNOWN_LIBCALL if there is none.
+LLVM_ABI Libcall getVecMathLibcall(unsigned Opc, EVT VT);
+
 /// Return the SYNC_FETCH_AND_* value for the given opcode and type, or
 /// UNKNOWN_LIBCALL if there is none.
 LLVM_ABI Libcall getSYNC(unsigned Opc, MVT VT);

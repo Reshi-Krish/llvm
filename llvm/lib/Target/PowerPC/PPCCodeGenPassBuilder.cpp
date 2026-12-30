@@ -77,10 +77,6 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 
   addFunctionPass(AtomicExpandPass(getTM()), PMW);
 
-  // Lower generic MASSV routines to PowerPC subtarget-specific entries.
-  flushFPMsToMPM(PMW);
-  addModulePass(PPCLowerMASSVEntriesPass(getTM()), PMW);
-
   // Generate PowerPC target-specific entries for scalar math functions
   // that are available in IBM MASS (scalar) library.
   if (getOptLevel() == CodeGenOptLevel::Aggressive && CLOpts.scalar_mass) {
@@ -113,6 +109,11 @@ void PPCCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   }
 
   Base::addIRPasses(PMW);
+
+  // Lower generic MASSV routines to PowerPC subtarget-specific entries. This
+  // must run after ReplaceWithVeclib, which creates calls to them.
+  flushFPMsToMPM(PMW);
+  addModulePass(PPCLowerMASSVEntriesPass(getTM()), PMW);
 }
 
 void PPCCodeGenPassBuilder::addPreISel(PassManagerWrapper &PMW) {

@@ -170,6 +170,13 @@ class ModulePass;
 
   extern char &PPCVSXFMAMutateID;
 
+  /// Return true if \p Name is a generic MASSV routine, e.g. "__sind2".
+  bool isMASSVFunc(StringRef Name);
+
+  /// Return the suffix that the names of the MASSV routines for \p Subtarget
+  /// have, e.g. "_P9", or an empty string if the library does not support it.
+  StringRef getMASSVSuffix(const PPCSubtarget &Subtarget);
+
   class PPCLowerMASSVEntriesPass
       : public RequiredPassInfoMixin<PPCLowerMASSVEntriesPass> {
     const PPCTargetMachine &TM;

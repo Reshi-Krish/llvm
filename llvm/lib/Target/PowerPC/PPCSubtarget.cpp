@@ -20,6 +20,7 @@
 #include "PPCTargetMachine.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelector.h"
+#include "llvm/CodeGen/LibcallLoweringInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineScheduler.h"
 #include "llvm/IR/GlobalAlias.h"
@@ -67,6 +68,19 @@ PPCSubtarget::PPCSubtarget(const Triple &TT, StringRef CPU, StringRef TuneCPU,
 }
 
 PPCSubtarget::~PPCSubtarget() = default;
+
+void PPCSubtarget::initLibcallLoweringInfo(LibcallLoweringInfo &Info) const {
+  if (!getMASSVSuffix(*this).empty())
+    return;
+
+  // MASSV has no routines for this subtarget.
+  for (RTLIB::Libcall LC : RTLIB::emittable_libcalls()) {
+    RTLIB::LibcallImpl Impl = Info.getLibcallImpl(LC);
+    if (Impl != RTLIB::Unsupported &&
+        isMASSVFunc(RTLIB::RuntimeLibcallsInfo::getLibcallImplName(Impl)))
+      Info.setLibcallImpl(LC, RTLIB::Unsupported);
+  }
+}
 
 const SelectionDAGTargetInfo *PPCSubtarget::getSelectionDAGInfo() const {
   return TSInfo.get();

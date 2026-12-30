@@ -515,18 +515,20 @@ foreach FPTy = [F32, F64, F80, F128, PPCF128] in {
 // RTLIB::get<base>(EVT) and, for families with an intrinsic, the IR-level
 // getLibcallForIntrinsic() mapping. See RuntimeLibcallFamily.
 defvar Vec4F32_2F64 = ["V4F32", "V2F64", "NXV4F32", "NXV2F64"];
+defvar AllVecF32F64 = ["V2F32", "V4F32", "V8F32", "V16F32", "V2F64", "V4F64",
+                       "V8F64", "NXV4F32", "NXV2F64"];
 
 class StrictFP<string base> {
   list<string> ret = [base, "experimental_constrained_"#base];
 }
 
 def : RuntimeLibcallFamily<"POWI", StrictFP<"powi">.ret>;
-def : RuntimeLibcallFamily<"POW", StrictFP<"pow">.ret, Vec4F32_2F64>;
-def : RuntimeLibcallFamily<"CBRT", [], Vec4F32_2F64>;
+def : RuntimeLibcallFamily<"POW", StrictFP<"pow">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"CBRT", [], AllVecF32F64>;
 def : RuntimeLibcallFamily<"LDEXP", StrictFP<"ldexp">.ret>;
 def : RuntimeLibcallFamily<"FREXP", ["frexp"]>;
-def : RuntimeLibcallFamily<"SIN", StrictFP<"sin">.ret>;
-def : RuntimeLibcallFamily<"COS", StrictFP<"cos">.ret>;
+def : RuntimeLibcallFamily<"SIN", StrictFP<"sin">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"COS", StrictFP<"cos">.ret, AllVecF32F64>;
 def : RuntimeLibcallFamily<"SINCOS", ["sincos"],
     ["V4F32", "V8F32", "V16F32", "V2F64", "V4F64", "V8F64", "NXV4F32",
      "NXV2F64"]>;
@@ -541,20 +543,20 @@ def : RuntimeLibcallFamily<"LLRINT", StrictFP<"llrint">.ret>;
 
 def : RuntimeLibcallFamily<"SQRT", StrictFP<"sqrt">.ret>;
 def : RuntimeLibcallFamily<"FMA", StrictFP<"fma">.ret>;
-def : RuntimeLibcallFamily<"TAN", StrictFP<"tan">.ret>;
-def : RuntimeLibcallFamily<"ASIN", StrictFP<"asin">.ret>;
-def : RuntimeLibcallFamily<"ACOS", StrictFP<"acos">.ret>;
-def : RuntimeLibcallFamily<"ATAN", StrictFP<"atan">.ret>;
-def : RuntimeLibcallFamily<"ATAN2", StrictFP<"atan2">.ret>;
-def : RuntimeLibcallFamily<"SINH", StrictFP<"sinh">.ret>;
-def : RuntimeLibcallFamily<"COSH", StrictFP<"cosh">.ret>;
-def : RuntimeLibcallFamily<"TANH", StrictFP<"tanh">.ret>;
-def : RuntimeLibcallFamily<"LOG", StrictFP<"log">.ret>;
-def : RuntimeLibcallFamily<"LOG2", StrictFP<"log2">.ret>;
-def : RuntimeLibcallFamily<"LOG10", StrictFP<"log10">.ret>;
-def : RuntimeLibcallFamily<"EXP", StrictFP<"exp">.ret>;
-def : RuntimeLibcallFamily<"EXP2", StrictFP<"exp2">.ret>;
-def : RuntimeLibcallFamily<"EXP10", ["exp10"]>;
+def : RuntimeLibcallFamily<"TAN", StrictFP<"tan">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"ASIN", StrictFP<"asin">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"ACOS", StrictFP<"acos">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"ATAN", StrictFP<"atan">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"ATAN2", StrictFP<"atan2">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"SINH", StrictFP<"sinh">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"COSH", StrictFP<"cosh">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"TANH", StrictFP<"tanh">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"LOG", StrictFP<"log">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"LOG2", StrictFP<"log2">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"LOG10", StrictFP<"log10">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"EXP", StrictFP<"exp">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"EXP2", StrictFP<"exp2">.ret, AllVecF32F64>;
+def : RuntimeLibcallFamily<"EXP10", ["exp10"], AllVecF32F64>;
 def : RuntimeLibcallFamily<"TRUNC", StrictFP<"trunc">.ret>;
 def : RuntimeLibcallFamily<"FLOOR", StrictFP<"floor">.ret>;
 def : RuntimeLibcallFamily<"CEIL", StrictFP<"ceil">.ret>;

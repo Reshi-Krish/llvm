@@ -27,7 +27,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/ADT/DenseMap.h"
-#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/VectorUtils.h"
@@ -155,9 +154,8 @@ class VectorLegalizer {
   void ExpandStrictFPOp(SDNode *Node, SmallVectorImpl<SDValue> &Results);
   void ExpandREM(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
-  bool tryExpandVecMathCall(SDNode *Node,
-                            function_ref<RTLIB::Libcall(EVT)> GetLibcall,
-                            SmallVectorImpl<SDValue> &Results);
+  bool tryExpandVecMathCall(SDNode *Node, SmallVectorImpl<SDValue> &Results);
+  bool trySplitVecMathCall(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
   void UnrollStrictFPOp(SDNode *Node, SmallVectorImpl<SDValue> &Results);
 
@@ -1359,10 +1357,6 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
       return;
     }
     break;
-  case ISD::FREM:
-    if (tryExpandVecMathCall(Node, RTLIB::getREM, Results))
-      return;
-    break;
   case ISD::FSINCOS:
   case ISD::FSINCOSPI: {
     EVT VT = Node->getValueType(0);
@@ -1372,24 +1366,35 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     if (LC != RTLIB::UNKNOWN_LIBCALL &&
         TLI.expandMultipleResultFPLibCall(DAG, LC, Node, Results))
       return;
+    if (trySplitVecMathCall(Node, Results))
+      return;
 
-    // TODO: Try to see if there's a narrower call available to use before
-    // scalarizing.
+    // TODO: Use separate sin and cos routines when the library has no combined
+    // one, e.g. LIBMVEC on x86.
     break;
   }
+  case ISD::FREM:
   case ISD::FPOW:
-    if (tryExpandVecMathCall(Node, RTLIB::getPOW, Results))
-      return;
-
-    // TODO: Try to see if there's a narrower call available to use before
-    // scalarizing.
-    break;
   case ISD::FCBRT:
-    if (tryExpandVecMathCall(Node, RTLIB::getCBRT, Results))
+  case ISD::FSIN:
+  case ISD::FCOS:
+  case ISD::FTAN:
+  case ISD::FASIN:
+  case ISD::FACOS:
+  case ISD::FATAN:
+  case ISD::FATAN2:
+  case ISD::FSINH:
+  case ISD::FCOSH:
+  case ISD::FTANH:
+  case ISD::FLOG:
+  case ISD::FLOG2:
+  case ISD::FLOG10:
+  case ISD::FEXP:
+  case ISD::FEXP2:
+  case ISD::FEXP10:
+    if (tryExpandVecMathCall(Node, Results) ||
+        trySplitVecMathCall(Node, Results))
       return;
-
-    // TODO: Try to see if there's a narrower call available to use before
-    // scalarizing.
     break;
   case ISD::FMODF: {
     EVT VT = Node->getValueType(0);
@@ -1397,6 +1402,8 @@ void VectorLegalizer::Expand(SDNode *Node, SmallVectorImpl<SDValue> &Results) {
     if (LC != RTLIB::UNKNOWN_LIBCALL &&
         TLI.expandMultipleResultFPLibCall(DAG, LC, Node, Results,
                                           /*CallRetResNo=*/0))
+      return;
+    if (trySplitVecMathCall(Node, Results))
       return;
     break;
   }
@@ -2315,15 +2322,13 @@ void VectorLegalizer::ExpandREM(SDNode *Node,
   Results.push_back(Result);
 }
 
-// Try to expand libm nodes into vector math routine calls. Callers provide the
-// RTLIB::get<OP>(EVT) selector of the node's libcall family, which is used to
-// look up mappings within RuntimeLibcallsInfo. The only mappings considered are
-// those where the result and all operands are the same vector type. While
-// predicated nodes are not supported, we will emit calls to masked routines by
-// passing in a mask that is true for the lanes computed by the node.
-bool VectorLegalizer::tryExpandVecMathCall(
-    SDNode *Node, function_ref<RTLIB::Libcall(EVT)> GetLibcall,
-    SmallVectorImpl<SDValue> &Results) {
+// Try to expand libm nodes into vector math routine calls, using the mappings
+// within RuntimeLibcallsInfo. The only mappings considered are those where the
+// result and all operands are the same vector type. While predicated nodes are
+// not supported, we will emit calls to masked routines by passing in a mask
+// that is true for the lanes computed by the node.
+bool VectorLegalizer::tryExpandVecMathCall(SDNode *Node,
+                                           SmallVectorImpl<SDValue> &Results) {
   // Chain must be propagated but currently strict fp operations are down
   // converted to their none strict counterpart.
   assert(!Node->isStrictFPOpcode() && "Unexpected strict fp operation!");
@@ -2333,9 +2338,10 @@ bool VectorLegalizer::tryExpandVecMathCall(
   const LibcallLoweringInfo &Libcalls = DAG.getLibcalls();
 
   // Try to widen the vector type when no libcall is available at that width.
+  unsigned Opc = Node->getOpcode();
   EVT CallVT = VT;
-  RTLIB::LibcallImpl LCImpl =
-      Libcalls.getVectorLibcallImplOrMasked(GetLibcall(CallVT));
+  RTLIB::LibcallImpl LCImpl = Libcalls.getVectorLibcallImplOrMasked(
+      RTLIB::getVecMathLibcall(Opc, CallVT));
   if (LCImpl == RTLIB::Unsupported && VT.getVectorElementCount().isScalar())
     return false;
   while (LCImpl == RTLIB::Unsupported) {
@@ -2343,7 +2349,8 @@ bool VectorLegalizer::tryExpandVecMathCall(
     if (!CallVT.isSimple())
       return false;
     if (TLI.isTypeLegal(CallVT))
-      LCImpl = Libcalls.getVectorLibcallImplOrMasked(GetLibcall(CallVT));
+      LCImpl = Libcalls.getVectorLibcallImplOrMasked(
+          RTLIB::getVecMathLibcall(Opc, CallVT));
   }
 
   const RTLIB::RuntimeLibcallsInfo &RTLCI = Libcalls.getRuntimeLibcallsInfo();
@@ -2408,6 +2415,44 @@ bool VectorLegalizer::tryExpandVecMathCall(
   if (CallVT != VT)
     Result = DAG.getExtractSubvector(DL, VT, Result, 0);
   Results.push_back(Result);
+  return true;
+}
+
+/// Try to split a libm node in half when a vector math routine is only
+/// available at a narrower legal width. The halves are legalized again, so the
+/// split repeats until the width of the routine is reached. This must only be
+/// tried after expanding to a routine of the node's own width or wider failed.
+bool VectorLegalizer::trySplitVecMathCall(SDNode *Node,
+                                          SmallVectorImpl<SDValue> &Results) {
+  assert(!Node->isStrictFPOpcode() && "unexpected strict fp operation");
+
+  unsigned Opc = Node->getOpcode();
+  EVT VT = Node->getValueType(0);
+  if (!VT.isPow2VectorType() || !TLI.hasNarrowerVecMathRoutine(DAG, Opc, VT))
+    return false;
+
+  // Types have already been legalized, so do not create halves of an illegal
+  // type, even if there is a routine at a narrower legal width.
+  auto [LoVT, HiVT] = DAG.GetSplitDestVTs(VT);
+  if (!TLI.isTypeLegal(LoVT))
+    return false;
+
+  SDLoc DL(Node);
+  SmallVector<SDValue, 2> LoOps, HiOps;
+  for (const SDValue &Op : Node->op_values()) {
+    assert(Op.getValueType() == VT && "mismatch in vector types");
+    auto [Lo, Hi] = DAG.SplitVector(Op, DL, LoVT, HiVT);
+    LoOps.push_back(Lo);
+    HiOps.push_back(Hi);
+  }
+
+  unsigned NumResults = Node->getNumValues();
+  SDVTList HalfVTs = DAG.getVTList(SmallVector<EVT, 2>(NumResults, LoVT));
+  SDValue Lo = DAG.getNode(Opc, DL, HalfVTs, LoOps, Node->getFlags());
+  SDValue Hi = DAG.getNode(Opc, DL, HalfVTs, HiOps, Node->getFlags());
+  for (unsigned I = 0; I != NumResults; ++I)
+    Results.push_back(DAG.getNode(ISD::CONCAT_VECTORS, DL, VT, Lo.getValue(I),
+                                  Hi.getValue(I)));
   return true;
 }
 

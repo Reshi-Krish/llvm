@@ -21055,6 +21055,11 @@ SDValue DAGCombiner::visitFPOW(SDNode *N) {
         !Flags.hasApproximateFuncs())
       return SDValue();
 
+    // The type legalizer cannot split or widen FCBRT, so let it legalize the
+    // pow first. The resulting nodes are combined afterwards.
+    if (VT.isVector() && !TLI.isTypeLegal(VT))
+      return SDValue();
+
     // Do not create a cbrt() libcall if the target does not have it, and do not
     // turn a pow that has lowering support into a cbrt() libcall.
     RTLIB::Libcall LC = RTLIB::getCBRT(VT);
